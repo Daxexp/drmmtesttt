@@ -35,12 +35,11 @@
     .jw-state-paused .jw-video,
     .jw-state-idle .jw-video { opacity: 0 !important; }
 
-    /* Touch devices: keep the control bar visible, since tapping the video no longer reveals it */
-    @media (hover: none) {
-      .jwplayer.jw-flag-user-inactive .jw-controlbar {
-        opacity: 1 !important;
-        visibility: visible !important;
-      }
+    /* Force controls hidden while playing and inactive */
+    .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-controlbar,
+    .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-display-icon-container {
+      opacity: 0 !important;
+      visibility: hidden !important;
     }
 
     #err {
@@ -67,7 +66,7 @@
 
 <script>
   // ===== EDIT THESE =====
-  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
+  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev/"; // no trailing slash
   const ID = "ch1";
   // ======================
 
@@ -80,20 +79,21 @@
     console.error(msg);
   }
 
-  // Only these parts of the player may react to clicks/taps.
-  // Tapping anywhere else on the video does nothing.
-  const ALLOW = [
-    ".jw-controlbar",
-    ".jw-display-icon-container",
-    ".jw-settings-menu",
-    ".jw-overlay",
-    ".jw-nextup-container",
-    ".jw-skip",
-    ".jw-error-msg"
-  ].join(",");
-
   function blockVideoTap() {
     const box = document.getElementById("jwplayerDiv");
+
+    // Parts of the player that should react normally
+    const ALLOW = [
+      ".jw-controlbar",
+      ".jw-display-icon-container",
+      ".jw-settings-menu",
+      ".jw-overlay",
+      ".jw-nextup-container",
+      ".jw-skip",
+      ".jw-error-msg"
+    ].join(",");
+
+    // Tapping the video area never pauses; it only shows/hides the controls
     const guard = e => {
       if (e.target.closest && e.target.closest(ALLOW)) return;
       e.stopPropagation();
@@ -101,6 +101,22 @@
     ["click", "dblclick", "mouseup", "pointerup", "touchend"].forEach(type =>
       box.addEventListener(type, guard, true)
     );
+
+    // Touch: tap on the video toggles the controls
+    let startX = 0, startY = 0;
+    box.addEventListener("touchstart", e => {
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    box.addEventListener("touchend", e => {
+      if (e.target.closest && e.target.closest(ALLOW)) return;
+      const t = e.changedTouches[0];
+      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return; // ignore swipes
+
+      const p = box.querySelector(".jwplayer");
+      if (p) p.classList.toggle("jw-flag-user-inactive");
+    }, { passive: true });
   }
 
   fetch(`${WORKER}/init?id=${ID}`)
