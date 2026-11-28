@@ -44,6 +44,8 @@
   // ======================
 
   const player = jwplayer("jwplayerDiv");
+  let triedProxy = false;
+  let links;
 
   function showError(msg) {
     const el = document.getElementById("err");
@@ -52,26 +54,37 @@
     console.error(msg);
   }
 
+  function start(file) {
+    player.setup({
+      file: file,
+      type: "dash",
+      autostart: true,
+      mute: true,
+      image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
+      width: "100%",
+      height: "100%",
+      drm: { widevine: { url: links.license } }
+    });
+
+    player.on("setupError", e => showError("Setup error: " + e.message));
+    player.on("error", e => {
+      // original URL failed (usually CORS or IP-locked), retry through the Worker
+      if (!triedProxy) {
+        triedProxy = true;
+        console.warn("Original MPD failed, using proxy:", e.message);
+        start(links.proxy);
+        return;
+      }
+      showError("Error " + e.code + ": " + e.message);
+    });
+  }
+
   fetch(`${WORKER}/init?id=${ID}`)
     .then(async r => {
       if (!r.ok) throw new Error(r.status + ": " + await r.text());
       return r.json();
     })
-    .then(d => {
-      player.setup({
-        file: d.mpd,
-        type: "dash",
-        autostart: true,
-        mute: true,
-        image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
-        width: "100%",
-        height: "100%",
-        drm: { widevine: { url: d.license } }
-      });
-
-      player.on("setupError", e => showError("Setup error: " + e.message));
-      player.on("error", e => showError("Error " + e.code + ": " + e.message));
-    })
+    .then(d => { links = d; start(d.mpd); })
     .catch(e => showError(e.message));
 </script>
 
