@@ -66,68 +66,7 @@
 <div id="err"></div>
 
 <script>
-  // ===== EDIT THESE =====
-  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const ID = "ch1";
-  // ======================
-
-  const player = jwplayer("jwplayerDiv");
-
-  function showError(msg) {
-    const el = document.getElementById("err");
-    el.textContent = msg;
-    el.style.display = "block";
-    console.error(msg);
-  }
-
-  // Only these parts of the player may react to clicks/taps.
-  // Tapping anywhere else on the video does nothing.
-  const ALLOW = [
-    ".jw-controlbar",
-    ".jw-display-icon-container",
-    ".jw-settings-menu",
-    ".jw-overlay",
-    ".jw-nextup-container",
-    ".jw-skip",
-    ".jw-error-msg"
-  ].join(",");
-
-  function blockVideoTap() {
-    const box = document.getElementById("jwplayerDiv");
-    const guard = e => {
-      if (e.target.closest && e.target.closest(ALLOW)) return;
-      e.stopPropagation();
-    };
-    ["click", "dblclick", "mouseup", "pointerup", "touchend"].forEach(type =>
-      box.addEventListener(type, guard, true)
-    );
-  }
-
-  fetch(`${WORKER}/init?id=${ID}`)
-    .then(async r => {
-      if (!r.ok) throw new Error(r.status + ": " + await r.text());
-      return r.json();
-    })
-    .then(d => {
-      player.setup({
-        file: d.mpd,
-        type: "dash",
-        autostart: true,
-        mute: true,
-        playsinline: true,          // no forced fullscreen on iPhone
-        stretching: "uniform",      // fits any screen without cropping
-        image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
-        width: "100%",
-        height: "100%",
-        drm: { widevine: { url: d.license } }
-      });
-
-      blockVideoTap();
-
-      player.on("setupError", e => showError("Setup error: " + e.message));
-      player.on("error", e => showError("Error " + e.code + ": " + e.message));
-    })
-    .catch(e => showError(e.message));
+var _$_b9fb=["\x68\x74\x74\x70\x73\x3A\x2F\x2F\x64\x72\x6D\x6D\x74\x65\x73\x74\x74\x74\x77\x68\x69\x74\x68\x67\x69\x74\x68\x75\x62\x2E\x65\x78\x70\x31\x32\x6D\x74\x2E\x77\x6F\x72\x6B\x65\x72\x73\x2E\x64\x65\x76","\x63\x68\x31","\x6A\x77\x70\x6C\x61\x79\x65\x72\x44\x69\x76","\x65\x72\x72","\x62\x6C\x6F\x63\x6B","\x2C","\x2E\x6A\x77\x2D\x63\x6F\x6E\x74\x72\x6F\x6C\x62\x61\x72","\x2E\x6A\x77\x2D\x64\x69\x73\x70\x6C\x61\x79\x2D\x69\x63\x6F\x6E\x2D\x63\x6F\x6E\x74\x61\x69\x6E\x65\x72","\x2E\x6A\x77\x2D\x73\x65\x74\x74\x69\x6E\x67\x73\x2D\x6D\x65\x6E\x75","\x2E\x6A\x77\x2D\x6F\x76\x65\x72\x6C\x61\x79","\x2E\x6A\x77\x2D\x6E\x65\x78\x74\x75\x70\x2D\x63\x6F\x6E\x74\x61\x69\x6E\x65\x72","\x2E\x6A\x77\x2D\x73\x6B\x69\x70","\x2E\x6A\x77\x2D\x65\x72\x72\x6F\x72\x2D\x6D\x73\x67","\x63\x6C\x69\x63\x6B","\x64\x62\x6C\x63\x6C\x69\x63\x6B","\x6D\x6F\x75\x73\x65\x75\x70","\x70\x6F\x69\x6E\x74\x65\x72\x75\x70","\x74\x6F\x75\x63\x68\x65\x6E\x64","\x64\x61\x73\x68","\x75\x6E\x69\x66\x6F\x72\x6D","\x68\x74\x74\x70\x73\x3A\x2F\x2F\x64\x6F\x77\x6E\x6C\x6F\x61\x64\x2E\x6C\x6F\x67\x6F\x2E\x77\x69\x6E\x65\x2F\x6C\x6F\x67\x6F\x2F\x41\x6D\x61\x7A\x6F\x6E\x5F\x50\x72\x69\x6D\x65\x2F\x41\x6D\x61\x7A\x6F\x6E\x5F\x50\x72\x69\x6D\x65\x2D\x4C\x6F\x67\x6F\x2E\x77\x69\x6E\x65\x2E\x70\x6E\x67","\x31\x30\x30\x25","\x73\x65\x74\x75\x70\x45\x72\x72\x6F\x72","\x53\x65\x74\x75\x70\x20\x65\x72\x72\x6F\x72\x3A\x20","\x65\x72\x72\x6F\x72","\x45\x72\x72\x6F\x72\x20","\x3A\x20","\x2F\x69\x6E\x69\x74\x3F\x69\x64\x3D",""];var WORKER=_$_b9fb[0x0];var ID=_$_b9fb[0x1];var player=jwplayer(_$_b9fb[0x2]);function showError(j){var i=document.getElementById(_$_b9fb[0x3]);i.textContent=j;i.style.display=_$_b9fb[0x4];console.error(j)}var ALLOW=[_$_b9fb[0x6],_$_b9fb[0x7],_$_b9fb[0x8],_$_b9fb[0x9],_$_b9fb[0xa],_$_b9fb[0xb],_$_b9fb[0xc]].join(_$_b9fb[0x5]);function blockVideoTap(){var f=document.getElementById(_$_b9fb[0x2]);var g=function(c){if(c.target.closest&&c.target.closest(ALLOW)){return};c.stopPropagation()};[_$_b9fb[0xd],_$_b9fb[0xe],_$_b9fb[0xf],_$_b9fb[0x10],_$_b9fb[0x11]].forEach(function(h){return f.addEventListener(h,g,true)})}fetch((_$_b9fb[0x1c].concat((WORKER),_$_b9fb[0x1b]).concat((ID)))).then(async function(a){if(!a.ok){throw  new Error(a.status+ _$_b9fb[0x1a]+  await a.text())};return a.json()}).then(function(b){player.setup({file:b.mpd,type:_$_b9fb[0x12],autostart:true,mute:true,playsinline:true,stretching:_$_b9fb[0x13],image:_$_b9fb[0x14],width:_$_b9fb[0x15],height:_$_b9fb[0x15],drm:{widevine:{url:b.license}}});blockVideoTap();player.on(_$_b9fb[0x16],function(c){return showError(_$_b9fb[0x17]+ c.message)});player.on(_$_b9fb[0x18],function(c){return showError(_$_b9fb[0x19]+ c.code+ _$_b9fb[0x1a]+ c.message)})}).catch(function(c){return showError(c.message)})
 </script>
 
 </body>
