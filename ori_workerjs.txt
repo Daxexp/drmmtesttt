@@ -1,0 +1,205 @@
+// ===== SETTINGS =====
+const TOKEN_TTL   = 2 * 3600;                    // manifest/segment token lifetime (seconds)
+const LICENSE_TTL = 120;                         // license link lifetime (seconds)
+const BIND_IP     = false;                        // tokens only work from the IP that called /init
+const ALLOWED     = ["https://go.dassxoxo.xyz"]; // only your site; [] = allow all (testing)
+// ====================
+
+const LICENSE_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+  // "Origin": "https://ORIGINAL_SITE",
+  // "Referer": "https://ORIGINAL_SITE/",
+  // "Authorization": "Bearer YOUR_TOKEN",
+};
+const UA = { "User-Agent": "Mozilla/5.0" };
+
+const enc = new TextEncoder();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+
+async function hmac(env, text) {
+  const key = await crypto.subtle.importKey(
+    "raw", enc.encode(env.SECRET),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  return hex(await crypto.subtle.sign("HMAC", key, enc.encode(text)));
+}
+
+const clientIp = req => (BIND_IP ? (req.headers.get("CF-Connecting-IP") || "") : "");
+
+// Session token for manifest + segments: <exp>-<nonce>-<signature>
+async function makeToken(env, req) {
+  const exp = Math.floor(Date.now() / 1000) + TOKEN_TTL;
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(12)));
+  return `${exp}-${nonce}-${await hmac(env, `s.${exp}.${nonce}.${clientIp(req)}`)}`;
+}
+async function checkToken(env, req, token) {
+  const [exp, nonce, sig] = (token || "").split("-");
+  if (!exp || !nonce || !sig || Date.now() / 1000 > +exp) return false;
+  return sig === await hmac(env, `s.${exp}.${nonce}.${clientIp(req)}`);
+}
+
+// License link token (per channel, short life)
+async function makeLicense(env, req, ch) {
+  const exp = Math.floor(Date.now() / 1000) + LICENSE_TTL;
+  return exp + "-" + await hmac(env, `l.${ch}.${exp}.${clientIp(req)}`);
+}
+async function checkLicense(env, req, ch, t) {
+  const [exp, sig] = (t || "").split("-");
+  if (!exp || !sig || Date.now() / 1000 > +exp) return false;
+  return sig === await hmac(env, `l.${ch}.${exp}.${clientIp(req)}`);
+}
+
+function fmt(ms, tz) {
+  const d = new Date(ms + tz * 60000);
+  const p = n => String(n).padStart(2, "0");
+  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) +
+    "T" + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds());
+}
+
+function buildSrc(cfg, ch) {
+  const tz = cfg.tz ?? 0;
+  const now = Date.now();
+  let beginMs;
+  if (cfg.hoursBack) {
+    beginMs = now - cfg.hoursBack * 3600000;
+  } else {
+    const local = new Date(now + tz * 60000);
+    beginMs = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - tz * 60000;
+  }
+  const endMs = now + (cfg.daysAhead ?? 1000) * 86400000;
+  return cfg.src
+    .replaceAll("{CH}", ch)
+    .replace("{BEGIN}", fmt(beginMs, tz))
+    .replace("{END}", fmt(endMs, tz));
+}
+
+// Final manifest URL after redirects / token links
+async function resolveMpd(srcUrl) {
+  const up = await fetch(srcUrl, { headers: UA, redirect: "follow" });
+  const body = await up.text();
+  if (body.includes("<MPD")) return up.url;
+  const m = body.match(/https?:\/\/[^\s"'\\<>]+\.mpd[^\s"'\\<>]*/i);
+  return m ? m[0].replace(/\\\//g, "/") : null;
+}
+
+// hosts: exact names, or ".dialog.lk" for every subdomain
+function hostAllowed(host, list) {
+  return list.some(h => h.startsWith(".") ? host.endsWith(h) : host === h);
+}
+
+// Removes license server addresses from a manifest
+function cleanManifest(text) {
+  return text
+    .replace(/<(?:[\w-]+:)?laurl\b[^>]*\/>/gi, "")
+    .replace(/<(?:[\w-]+:)?laurl\b[^>]*>[\s\S]*?<\/(?:[\w-]+:)?laurl>/gi, "")
+    .replace(/<(?:[\w-]+:)?pro>[\s\S]*?<\/(?:[\w-]+:)?pro>/gi, "")
+    .replace(/\s(?:licenseUrl|la_url)="[^"]*"/gi, "");
+}
+
+export default {
+  async fetch(request, env) {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "*",
+      "Access-Control-Expose-Headers": "X-Upstream-Status"
+    };
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+
+    try {
+      const u = new URL(request.url);
+      const origin = request.headers.get("Origin") || "";
+      const cfg = JSON.parse(env.CONFIG);
+      const srcHost = new URL(cfg.src.replace(/\{[A-Z]+\}/g, "0")).host;
+      const allowHosts = [srcHost, ...(cfg.hosts || [])];
+
+      // ---- Proxy: /s/<token>/<http|https>/<host>/<path> (manifest + segments) ----
+      if (u.pathname.startsWith("/s/")) {
+        const [, , token, proto, host, ...rest] = u.pathname.split("/");
+
+        if (!await checkToken(env, request, token)) {
+          return new Response("Token expired or invalid", { status: 403, headers: cors });
+        }
+        if (!["http", "https"].includes(proto) || !hostAllowed(host, allowHosts)) {
+          return new Response("Host not allowed: " + host, { status: 403, headers: cors });
+        }
+
+        const target = `${proto}://${host}/${rest.join("/")}${u.search}`;
+        const h = { ...UA };
+        const range = request.headers.get("Range");
+        if (range) h.Range = range;
+
+        const up = await fetch(target, { headers: h, redirect: "follow" });
+        const out = new Headers(up.headers);
+        Object.entries(cors).forEach(([k, v]) => out.set(k, v));
+
+        // Manifest: strip the license server address before sending it
+        if (/\.mpd$/i.test(u.pathname)) {
+          const text = cleanManifest(await up.text());
+          out.delete("content-length");
+          out.delete("content-encoding");
+          out.set("Content-Type", "application/dash+xml");
+          out.set("Cache-Control", "no-store");
+          return new Response(text, { status: up.status, headers: out });
+        }
+
+        return new Response(up.body, { status: up.status, headers: out });
+      }
+
+      const ch = u.searchParams.get("id") || "";
+      if (!/^\d{1,6}$/.test(ch)) {
+        return new Response("Invalid channel", { status: 400, headers: cors });
+      }
+
+      // ---- Page asks for links (only your site may call this) ----
+      if (u.pathname === "/init") {
+        if (ALLOWED.length && !ALLOWED.includes(origin)) {
+          return new Response("Forbidden", { status: 403, headers: cors });
+        }
+
+        const real = await resolveMpd(buildSrc(cfg, ch));
+        if (!real) return new Response("No Channel Found " + ch, { status: 502, headers: cors });
+
+        const r = new URL(real);
+        if (!hostAllowed(r.host, allowHosts)) {
+          return new Response("Host not allowed: " + r.host + " (add it to hosts in CONFIG)", { status: 403, headers: cors });
+        }
+
+        const token = await makeToken(env, request);
+        const lic = await makeLicense(env, request, ch);
+
+        return Response.json({
+          mpd: `${u.origin}/s/${token}/${r.protocol.slice(0, -1)}/${r.host}${r.pathname}${r.search}`,
+          license: `${u.origin}/license?id=${ch}&t=${lic}`
+        }, { headers: { ...cors, "Cache-Control": "no-store" } });
+      }
+
+      // ---- License relay ----
+      if (u.pathname === "/license") {
+        if (ALLOWED.length && !ALLOWED.includes(origin)) {
+          return new Response("Forbidden", { status: 403, headers: cors });
+        }
+        if (!await checkLicense(env, request, ch, u.searchParams.get("t"))) {
+          return new Response("Token expired or invalid", { status: 403, headers: cors });
+        }
+
+        const up = await fetch(cfg.license, {
+          method: "POST",
+          headers: {
+            "Content-Type": request.headers.get("Content-Type") || "application/octet-stream",
+            ...LICENSE_HEADERS
+          },
+          body: await request.arrayBuffer()
+        });
+        return new Response(await up.arrayBuffer(), {
+          status: up.status,
+          headers: { ...cors, "X-Upstream-Status": String(up.status) }
+        });
+      }
+
+      return new Response("Not found", { status: 404, headers: cors });
+    } catch (e) {
+      return new Response("Worker error: " + e.message, { status: 500, headers: cors });
+    }
+  }
+};
