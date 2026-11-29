@@ -6,8 +6,6 @@
   <link rel="icon" href="https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
 
   <style>
     html, body {
@@ -39,46 +37,24 @@
       visibility: hidden !important;
     }
 
-    /* Status pill (reconnecting / errors) */
-    #msg {
+    #err {
       display: none;
       position: fixed;
-      top: calc(12px + env(safe-area-inset-top, 0px));
-      left: 50%;
-      transform: translateX(-50%);
-      max-width: 90%;
-      padding: 8px 16px;
-      background: rgba(0, 0, 0, .75);
+      left: 10px; right: 10px;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      padding: 10px 14px;
+      background: rgba(180, 0, 0, .9);
       color: #fff;
       font: 14px/1.4 sans-serif;
-      border-radius: 20px;
+      border-radius: 6px;
       z-index: 99999;
-      text-align: center;
       word-break: break-word;
-      pointer-events: none;
-    }
-    #msg.error { background: rgba(180, 0, 0, .9); }
-
-    /* Unmute button (autoplay starts muted) */
-    #unmute {
-      display: none;
-      position: fixed;
-      right: calc(14px + env(safe-area-inset-right, 0px));
-      top: calc(14px + env(safe-area-inset-top, 0px));
-      padding: 10px 16px;
-      background: rgba(0, 0, 0, .7);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, .5);
-      border-radius: 22px;
-      font: 600 14px/1 sans-serif;
-      cursor: pointer;
-      z-index: 99998;
     }
 
     #dbg {
       display: none;
       position: fixed;
-      bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+      top: calc(6px + env(safe-area-inset-top, 0px));
       left: 6px;
       max-width: 90%;
       padding: 4px 8px;
@@ -96,18 +72,14 @@
 <body>
 
 <div id="jwplayerDiv"></div>
-<div id="msg"></div>
-<button id="unmute">🔊 Tap to unmute</button>
+<div id="err"></div>
 <div id="dbg"></div>
 
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
   const DEFAULT_CH = "207";   // channel used when the address has no ?ch=
-  const BLOCK_TAP = true;     // true = tapping the video never pauses it
-  const MAX_RETRIES = 5;      // automatic reconnect attempts
-  const STALL_SECONDS = 25;   // buffering longer than this triggers a reconnect
-  const LOGO = "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png";
+  const BLOCK_TAP = true;     // false = tapping the video behaves like normal JW Player
   // ======================
 
   const params = new URLSearchParams(location.search);
@@ -115,73 +87,24 @@
   const DEBUG = params.get("debug") === "1";
 
   const player = jwplayer("jwplayerDiv");
-  const $ = id => document.getElementById(id);
 
-  let bound = false;
-  let retries = 0;
-  let retryTimer = null;
-  let stallTimer = null;
-  let wakeLock = null;
-
-  /* ---------- helpers ---------- */
-  function say(text, isError) {
-    const el = $("msg");
-    if (!text) { el.style.display = "none"; return; }
-    el.textContent = text;
-    el.className = isError ? "error" : "";
+  function showError(msg) {
+    const el = document.getElementById("err");
+    el.textContent = msg;
     el.style.display = "block";
+    console.error(msg);
   }
 
-  function dbg(text) {
-    console.log("JW:", text);
+  function dbg(msg) {
+    console.log("JW:", msg);
     if (!DEBUG) return;
-    const el = $("dbg");
+    const el = document.getElementById("dbg");
     el.style.display = "block";
-    el.textContent = text;
+    el.textContent = msg;
   }
 
-  function updateUnmute() {
-    let muted = false;
-    try { muted = player.getMute(); } catch (e) {}
-    const playing = player.getState && player.getState() === "playing";
-    $("unmute").style.display = (muted && playing) ? "block" : "none";
-  }
-
-  /* ---------- keep the screen awake while playing ---------- */
-  async function lockScreen() {
-    try {
-      if ("wakeLock" in navigator && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request("screen");
-        wakeLock.addEventListener("release", () => { wakeLock = null; });
-      }
-    } catch (e) {}
-  }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && player.getState() === "playing") lockScreen();
-  });
-
-  /* ---------- reconnect logic ---------- */
-  function scheduleRetry(reason) {
-    clearTimeout(stallTimer);
-    if (retryTimer) return;
-    if (retries >= MAX_RETRIES) {
-      say("Can't play this channel right now. " + reason, true);
-      return;
-    }
-    retries++;
-    const wait = Math.min(2000 * retries, 10000);
-    say("Reconnecting… (" + retries + "/" + MAX_RETRIES + ")");
-    retryTimer = setTimeout(() => { retryTimer = null; load(); }, wait);
-  }
-
-  function armStallWatch() {
-    clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => scheduleRetry("Stream stalled."), STALL_SECONDS * 1000);
-  }
-
-  /* ---------- tap handling ---------- */
   function blockVideoTap() {
-    const box = $("jwplayerDiv");
+    const box = document.getElementById("jwplayerDiv");
 
     const ALLOW = [
       ".jw-controlbar",
@@ -193,125 +116,64 @@
       ".jw-error-msg"
     ].join(",");
 
-    const onControl = e => e.target.closest && e.target.closest(ALLOW);
-
-    // Tapping the video area never pauses
     const guard = e => {
-      if (onControl(e)) return;
+      if (e.target.closest && e.target.closest(ALLOW)) return;
       e.stopPropagation();
     };
-    ["click", "mouseup", "pointerup", "touchend"].forEach(type =>
+    ["click", "dblclick", "mouseup", "pointerup", "touchend"].forEach(type =>
       box.addEventListener(type, guard, true)
     );
 
-    // Double-click on PC toggles fullscreen
-    box.addEventListener("dblclick", e => {
-      if (onControl(e)) return;
-      e.stopPropagation();
-      player.setFullscreen(!player.getFullscreen());
-    }, true);
-
-    // Touch: a tap on the video shows/hides the controls
-    let sx = 0, sy = 0;
+    let startX = 0, startY = 0;
     box.addEventListener("touchstart", e => {
-      sx = e.touches[0].clientX;
-      sy = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
     }, { passive: true });
 
     box.addEventListener("touchend", e => {
-      if (onControl(e)) return;
+      if (e.target.closest && e.target.closest(ALLOW)) return;
       const t = e.changedTouches[0];
-      if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) return; // ignore swipes
+      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return;
       const p = box.querySelector(".jwplayer");
       if (p) p.classList.toggle("jw-flag-user-inactive");
     }, { passive: true });
   }
 
-  /* ---------- keyboard (PC) ---------- */
-  document.addEventListener("keydown", e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (k === "f") player.setFullscreen(!player.getFullscreen());
-    else if (k === "m") { player.setMute(!player.getMute()); updateUnmute(); }
-    else if (k === "k") player.pause();
-  });
+  dbg("loading channel " + ID + "...");
 
-  /* ---------- player events (bound once) ---------- */
-  function bindEvents() {
-    if (bound) return;
-    bound = true;
+  fetch(`${WORKER}/init?id=${ID}`)
+    .then(async r => {
+      if (!r.ok) throw new Error(r.status + ": " + await r.text());
+      return r.json();
+    })
+    .then(d => {
+      console.log("MPD:", d.mpd);
+      console.log("License:", d.license);
 
-    if (BLOCK_TAP) blockVideoTap();
-
-    player.on("setupError", e => scheduleRetry("Setup error " + e.code + "."));
-    player.on("error", e => { dbg("error " + e.code + ": " + e.message); scheduleRetry("Error " + e.code + "."); });
-    player.on("warning", e => dbg("warning " + e.code + ": " + e.message));
-
-    player.on("buffer", () => { dbg("buffer"); armStallWatch(); });
-    player.on("play", () => { dbg("play"); updateUnmute(); });
-    player.on("firstFrame", () => {
-      dbg("firstFrame");
-      clearTimeout(stallTimer);
-      retries = 0;
-      say("");
-      lockScreen();
-      updateUnmute();
-    });
-    player.on("time", () => { clearTimeout(stallTimer); });
-    player.on("pause", () => { dbg("pause"); clearTimeout(stallTimer); updateUnmute(); });
-    player.on("playAttemptFailed", () => { dbg("playAttemptFailed"); say("Tap the play icon to start"); });
-    player.on("mute", updateUnmute);
-
-    // Landscape on phones when entering fullscreen
-    player.on("fullscreen", e => {
-      try {
-        if (e.fullscreen) screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape").catch(() => {});
-        else screen.orientation && screen.orientation.unlock && screen.orientation.unlock();
-      } catch (err) {}
-    });
-
-    $("unmute").addEventListener("click", () => {
-      player.setMute(false);
-      player.setVolume(100);
-      updateUnmute();
-    });
-  }
-
-  /* ---------- load (fetches a fresh link and token each time) ---------- */
-  function load() {
-    dbg("loading channel " + ID + "...");
-    fetch(`${WORKER}/init?id=${ID}&_=${Date.now()}`, { cache: "no-store" })
-      .then(async r => {
-        if (!r.ok) throw new Error(r.status + ": " + await r.text());
-        return r.json();
-      })
-      .then(d => {
-        console.log("MPD:", d.mpd);
-
-        player.setup({
-          file: d.mpd,
-          type: "dash",
-          autostart: true,
-          mute: true,
-          playsinline: true,
-          stretching: "uniform",
-          image: LOGO,
-          width: "100%",
-          height: "100%",
-          drm: { widevine: { url: d.license } }
-        });
-
-        bindEvents();
-        armStallWatch();
-      })
-      .catch(e => {
-        dbg("init failed: " + e.message);
-        if (/^40[0-4]|^502/.test(e.message)) say(e.message, true);   // bad channel or source, don't loop
-        else scheduleRetry(e.message);
+      player.setup({
+        file: d.mpd,
+        type: "dash",
+        autostart: true,
+        mute: true,
+        playsinline: true,
+        stretching: "uniform",
+        image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
+        width: "100%",
+        height: "100%",
+        drm: { widevine: { url: d.license } }
       });
-  }
 
-  load();
+      if (BLOCK_TAP) blockVideoTap();
+
+      player.on("setupError", e => showError("Setup error " + e.code + ": " + e.message));
+      player.on("error", e => showError("Error " + e.code + ": " + e.message));
+      player.on("warning", e => { console.warn("WARNING", e); dbg("Warning " + e.code + ": " + e.message); });
+
+      ["ready", "play", "buffer", "firstFrame", "playAttemptFailed", "pause", "idle"].forEach(ev =>
+        player.on(ev, e => dbg(ev + (e && e.reason ? " (" + e.reason + ")" : "")))
+      );
+    })
+    .catch(e => showError(e.message));
 </script>
 
 </body>
