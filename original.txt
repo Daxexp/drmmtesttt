@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Prime HD</title>
-  <link rel="icon" href="https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png">
+  <title>alwaystesting</title>
+  <link rel="icon" href="https://dassxoxo.xyz/im/192.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
 
@@ -28,7 +28,7 @@
       width: 100%;
       height: 100vh;
       height: 100dvh;
-      background: #000 url("https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png") center / contain no-repeat;
+      background: #000 url("https://dassxoxo.xyz/im/old512.png") center / contain no-repeat;
     }
 
     /* Show the logo before play and while paused */
@@ -67,7 +67,7 @@
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const DEFAULT_CH = "207"; // channel used when the address has no ?ch=
+  const DEFAULT_CH = "008"; // channel used when the address has no ?ch=
   // ======================
 
   // ?ch=208 -> channel 208. Digits only.
@@ -135,7 +135,7 @@
         mute: true,
         playsinline: true,          // no forced fullscreen on iPhone
         stretching: "uniform",      // fits any screen without cropping
-        image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
+        image: "https://dassxoxo.xyz/im/old512.png",
         width: "100%",
         height: "100%",
         drm: { widevine: { url: d.license } }
