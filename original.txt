@@ -67,8 +67,11 @@
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const ID = "ch1";
+  const DEFAULT_CH = "207"; // channel used when the address has no ?ch=
   // ======================
+
+  // ?ch=208 -> channel 208. Digits only.
+  const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
 
   const player = jwplayer("jwplayerDiv");
 
