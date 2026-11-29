@@ -9,30 +9,50 @@
 
   <style>
     html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #000; overflow: hidden; overscroll-behavior: none;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      overscroll-behavior: none;
       -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none; user-select: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
+
     #jwplayerDiv {
-      position: fixed; inset: 0;
-      width: 100%; height: 100vh; height: 100dvh;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
       background: #000 url("https://dassxoxo.xyz/im/old512.png") center / contain no-repeat;
     }
+
+    /* Show the logo before play and while paused */
     .jw-state-paused .jw-video,
     .jw-state-idle .jw-video { opacity: 0 !important; }
 
+    /* Hide controls while playing and inactive */
     .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-controlbar,
     .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-display-icon-container {
-      opacity: 0 !important; visibility: hidden !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
     }
 
     #err {
-      display: none; position: fixed; left: 10px; right: 10px;
+      display: none;
+      position: fixed;
+      left: 10px; right: 10px;
       bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-      padding: 10px 14px; background: rgba(180,0,0,.9); color: #fff;
-      font: 14px/1.4 sans-serif; border-radius: 6px;
-      z-index: 99999; word-break: break-word;
+      padding: 10px 14px;
+      background: rgba(180, 0, 0, .9);
+      color: #fff;
+      font: 14px/1.4 sans-serif;
+      border-radius: 6px;
+      z-index: 99999;
+      word-break: break-word;
     }
   </style>
 
@@ -46,11 +66,12 @@
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const DEFAULT_CH = "008";
-  const DIRECT_TIMEOUT = 10000; // ms to wait for the direct link before using the proxy
+  const DEFAULT_CH = "008"; // channel used when the address has no ?ch=
   // ======================
 
+  // ?ch=208 -> channel 208. Digits only.
   const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
+
   const player = jwplayer("jwplayerDiv");
 
   function showError(msg) {
@@ -62,11 +83,19 @@
 
   function blockVideoTap() {
     const box = document.getElementById("jwplayerDiv");
+
+    // Parts of the player that should react normally
     const ALLOW = [
-      ".jw-controlbar", ".jw-display-icon-container", ".jw-settings-menu",
-      ".jw-overlay", ".jw-nextup-container", ".jw-skip", ".jw-error-msg"
+      ".jw-controlbar",
+      ".jw-display-icon-container",
+      ".jw-settings-menu",
+      ".jw-overlay",
+      ".jw-nextup-container",
+      ".jw-skip",
+      ".jw-error-msg"
     ].join(",");
 
+    // Tapping the video area never pauses; it only shows/hides the controls
     const guard = e => {
       if (e.target.closest && e.target.closest(ALLOW)) return;
       e.stopPropagation();
@@ -75,10 +104,13 @@
       box.addEventListener(type, guard, true)
     );
 
+    // Touch: tap on the video toggles the controls
     let startX = 0, startY = 0;
     box.addEventListener("touchstart", e => {
-      startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
     }, { passive: true });
+
     box.addEventListener("touchend", e => {
       if (e.target.closest && e.target.closest(ALLOW)) return;
       const t = e.changedTouches[0];
@@ -88,57 +120,31 @@
     }, { passive: true });
   }
 
-  let links, usingProxy = false, started = false, timer;
-
-  function setup(file) {
-    player.setup({
-      file: file,
-      type: "dash",
-      autostart: true,
-      mute: true,
-      playsinline: true,
-      stretching: "uniform",
-      image: "https://dassxoxo.xyz/im/old512.png",
-      width: "100%",
-      height: "100%",
-      drm: { widevine: { url: links.license } }
-    });
-  }
-
-  function fallback(reason) {
-    if (usingProxy || started || !links.proxy) {
-      if (!started) showError(reason);
-      return;
-    }
-    usingProxy = true;
-    clearTimeout(timer);
-    console.warn("Direct link failed (" + reason + "), switching to proxy");
-    setup(links.proxy);
-    wire();
-  }
-
-  function wire() {
-    player.on("firstFrame", () => {
-      started = true;
-      clearTimeout(timer);
-      document.getElementById("err").style.display = "none";
-      console.log(usingProxy ? "Playing via PROXY" : "Playing ORIGINAL (direct)");
-    });
-    player.on("setupError", e => fallback("Setup error " + e.code + ": " + e.message));
-    player.on("error", e => fallback("Error " + e.code + ": " + e.message));
-  }
-
   fetch(`${WORKER}/init?id=${ID}`)
     .then(async r => {
       if (!r.ok) throw new Error(r.status + ": " + await r.text());
       return r.json();
     })
     .then(d => {
-      links = d;
-      setup(d.mpd);                 // 1) direct original manifest (via redirect)
+      console.log("Manifest link:", d.mpd);
+
+      player.setup({
+        file: d.mpd,               // redirects to a fresh original .mpd on every refresh
+        type: "dash",
+        autostart: true,
+        mute: true,
+        playsinline: true,
+        stretching: "uniform",
+        image: "https://dassxoxo.xyz/im/old512.png",
+        width: "100%",
+        height: "100%",
+        drm: { widevine: { url: d.license } }
+      });
+
       blockVideoTap();
-      wire();
-      timer = setTimeout(() => fallback("no video after " + DIRECT_TIMEOUT / 1000 + "s"), DIRECT_TIMEOUT);
+
+      player.on("setupError", e => showError("Setup error: " + e.message));
+      player.on("error", e => showError("Error " + e.code + ": " + e.message));
     })
     .catch(e => showError(e.message));
 </script>
