@@ -43,14 +43,14 @@
       display: none; position: fixed; left: 10px; right: 10px;
       bottom: calc(60px + env(safe-area-inset-bottom, 0px));
       padding: 10px 14px; background: rgba(180,0,0,.9); color: #fff;
-      font: 14px/1.4 sans-serif; border-radius: 6px;
-      z-index: 99999; word-break: break-word;
+      font: 13px/1.4 sans-serif; border-radius: 6px;
+      z-index: 99999; word-break: break-all;
     }
   </style>
 </head>
 <body>
 
-<div id="container" data-shaka-player-container data-shaka-player-cast-receiver-id="">
+<div id="container" data-shaka-player-container>
   <video id="video" autoplay muted playsinline data-shaka-player></video>
   <div id="tap"><span></span></div>
 </div>
@@ -64,11 +64,26 @@
 
   const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
 
+  const REQUEST_TYPES = { 0: "MANIFEST", 1: "SEGMENT", 2: "LICENSE", 3: "APP", 4: "TIMING", 5: "SERVER_CERT" };
+
   function showError(msg) {
     const el = document.getElementById("err");
     el.textContent = msg;
     el.style.display = "block";
     console.error(msg);
+  }
+
+  // Turns a Shaka error into a readable line: code, HTTP status, request type, URL
+  function describe(err) {
+    if (!err || !err.code) return (err && err.message) || String(err);
+    const d = err.data || [];
+    let text = "Shaka " + err.code;
+    if (err.code === 1001) {
+      text += " | HTTP " + d[1] + " | " + (REQUEST_TYPES[d[4]] || "request") + " | " + d[0];
+    } else if (d[0] && typeof d[0] === "string") {
+      text += " | " + d[0];
+    }
+    return text;
   }
 
   async function start() {
@@ -92,8 +107,8 @@
     });
 
     player.addEventListener("error", e => {
-      const err = e.detail;
-      showError("Shaka error " + err.code + " (category " + err.category + ")");
+      console.error("Shaka full error:", e.detail);
+      showError(describe(e.detail));
     });
 
     // Tap-to-play fallback if the browser blocks autoplay
@@ -105,7 +120,7 @@
     video.addEventListener("playing", () => { tap.style.display = "none"; });
 
     const r = await fetch(`${WORKER}/init?id=${ID}`);
-    if (!r.ok) throw new Error(r.status + ": " + await r.text());
+    if (!r.ok) throw new Error("Worker " + r.status + ": " + await r.text());
     const d = await r.json();
     console.log("MPD:", d.mpd);
     console.log("License:", d.license);
@@ -132,7 +147,7 @@
     }
   }
 
-  start().catch(e => showError(e.code ? "Shaka error " + e.code : e.message));
+  start().catch(e => showError(describe(e)));
 </script>
 
 </body>
