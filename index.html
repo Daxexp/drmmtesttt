@@ -21,6 +21,7 @@
       user-select: none;
     }
 
+    /* Fills the real visible screen, including mobile browsers with moving address bars */
     #jwplayerDiv {
       position: fixed;
       inset: 0;
@@ -66,9 +67,7 @@
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const DEFAULT_CH = "207";       // channel used when the address has no ?ch=
-  const DIRECT_LICENSE = "https://api.viulk.xyz/api/api/license";      // TEST: put your real license URL here to bypass the Worker relay.
-                                  // Leave "" to use the Worker license.
+  const DEFAULT_CH = "207"; // channel used when the address has no ?ch=
   // ======================
 
   // ?ch=208 -> channel 208. Digits only.
@@ -86,6 +85,7 @@
   function blockVideoTap() {
     const box = document.getElementById("jwplayerDiv");
 
+    // Parts of the player that should react normally
     const ALLOW = [
       ".jw-controlbar",
       ".jw-display-icon-container",
@@ -105,6 +105,7 @@
       box.addEventListener(type, guard, true)
     );
 
+    // Touch: tap on the video toggles the controls
     let startX = 0, startY = 0;
     box.addEventListener("touchstart", e => {
       startX = e.touches[0].clientX;
@@ -114,7 +115,7 @@
     box.addEventListener("touchend", e => {
       if (e.target.closest && e.target.closest(ALLOW)) return;
       const t = e.changedTouches[0];
-      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return;
+      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return; // ignore swipes
 
       const p = box.querySelector(".jwplayer");
       if (p) p.classList.toggle("jw-flag-user-inactive");
@@ -127,33 +128,23 @@
       return r.json();
     })
     .then(d => {
-      const licenseUrl = DIRECT_LICENSE || d.license;
-      console.log("MPD:", d.mpd);
-      console.log("License:", DIRECT_LICENSE ? "DIRECT" : "WORKER RELAY", licenseUrl);
-
       player.setup({
         file: d.mpd,
         type: "dash",
         autostart: true,
         mute: true,
-        playsinline: true,
-        stretching: "uniform",
+        playsinline: true,          // no forced fullscreen on iPhone
+        stretching: "uniform",      // fits any screen without cropping
         image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
         width: "100%",
         height: "100%",
-        drm: { widevine: { url: licenseUrl } }
+        drm: { widevine: { url: d.license } }
       });
 
       blockVideoTap();
 
       player.on("setupError", e => showError("Setup error: " + e.message));
       player.on("error", e => showError("Error " + e.code + ": " + e.message));
-      player.on("warning", e => { console.warn("WARNING", e); showError("Warning " + e.code + ": " + e.message); });
-
-      // Debug: see where playback stops (open F12 -> Console)
-      ["ready", "play", "buffer", "firstFrame", "playAttemptFailed", "idle"].forEach(ev =>
-        player.on(ev, e => console.log("JW:", ev, e || ""))
-      );
     })
     .catch(e => showError(e.message));
 </script>
