@@ -123,7 +123,7 @@
       console.log("Original MPD:", d.original);
 
       player.setup({
-        file: d.original,          // the original, untouched .mpd
+        file: d.mpd,     // was d.original,          // the original, untouched .mpd
         type: "dash",
         autostart: true,
         mute: true,
