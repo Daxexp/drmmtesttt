@@ -37,6 +37,31 @@
       visibility: hidden !important;
     }
 
+    /* Shown only when the browser blocks autoplay */
+    #tap {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 99998;
+      background: rgba(0, 0, 0, .55);
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+    #tap span {
+      width: 84px; height: 84px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .92);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #tap span::after {
+      content: "";
+      margin-left: 8px;
+      border-style: solid;
+      border-width: 16px 0 16px 28px;
+      border-color: transparent transparent transparent #000;
+    }
+
     #err {
       display: none;
       position: fixed;
@@ -50,21 +75,6 @@
       z-index: 99999;
       word-break: break-word;
     }
-
-    #dbg {
-      display: none;
-      position: fixed;
-      top: calc(6px + env(safe-area-inset-top, 0px));
-      left: 6px;
-      max-width: 90%;
-      padding: 4px 8px;
-      background: rgba(0, 0, 0, .7);
-      color: #9f9;
-      font: 12px/1.4 monospace;
-      border-radius: 4px;
-      z-index: 99999;
-      pointer-events: none;
-    }
   </style>
 
   <script src="https://content.jwplatform.com/libraries/SAHhwvZq.js"></script>
@@ -72,35 +82,25 @@
 <body>
 
 <div id="jwplayerDiv"></div>
+<div id="tap"><span></span></div>
 <div id="err"></div>
-<div id="dbg"></div>
 
 <script>
   // ===== EDIT THESE =====
   const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
   const DEFAULT_CH = "207";   // channel used when the address has no ?ch=
-  const BLOCK_TAP = true;     // false = tapping the video behaves like normal JW Player
   // ======================
 
-  const params = new URLSearchParams(location.search);
-  const ID = (params.get("ch") || DEFAULT_CH).replace(/\D/g, "");
-  const DEBUG = params.get("debug") === "1";
+  const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
 
   const player = jwplayer("jwplayerDiv");
+  const tap = document.getElementById("tap");
 
   function showError(msg) {
     const el = document.getElementById("err");
     el.textContent = msg;
     el.style.display = "block";
     console.error(msg);
-  }
-
-  function dbg(msg) {
-    console.log("JW:", msg);
-    if (!DEBUG) return;
-    const el = document.getElementById("dbg");
-    el.style.display = "block";
-    el.textContent = msg;
   }
 
   function blockVideoTap() {
@@ -139,7 +139,12 @@
     }, { passive: true });
   }
 
-  dbg("loading channel " + ID + "...");
+  // Tapping the overlay is a real user gesture, so the browser allows playback
+  tap.addEventListener("click", () => {
+    tap.style.display = "none";
+    player.setMute(false);
+    player.play(true);
+  });
 
   fetch(`${WORKER}/init?id=${ID}`)
     .then(async r => {
@@ -147,9 +152,6 @@
       return r.json();
     })
     .then(d => {
-      console.log("MPD:", d.mpd);
-      console.log("License:", d.license);
-
       player.setup({
         file: d.mpd,
         type: "dash",
@@ -163,14 +165,16 @@
         drm: { widevine: { url: d.license } }
       });
 
-      if (BLOCK_TAP) blockVideoTap();
+      blockVideoTap();
 
       player.on("setupError", e => showError("Setup error " + e.code + ": " + e.message));
       player.on("error", e => showError("Error " + e.code + ": " + e.message));
-      player.on("warning", e => { console.warn("WARNING", e); dbg("Warning " + e.code + ": " + e.message); });
 
-      ["ready", "play", "buffer", "firstFrame", "playAttemptFailed", "pause", "idle"].forEach(ev =>
-        player.on(ev, e => dbg(ev + (e && e.reason ? " (" + e.reason + ")" : "")))
+      // Autoplay blocked -> show the tap-to-play button
+      player.on("playAttemptFailed", () => { tap.style.display = "flex"; });
+      // Playing -> hide it
+      ["play", "firstFrame"].forEach(ev =>
+        player.on(ev, () => { tap.style.display = "none"; })
       );
     })
     .catch(e => showError(e.message));
