@@ -6,104 +6,148 @@
   <link rel="icon" href="https://dassxoxo.xyz/im/192.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/controls.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.7.11/shaka-player.ui.min.js"></script>
+
   <style>
-    html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;
-      overscroll-behavior:none; -webkit-tap-highlight-color:transparent; }
-    #container { position:fixed; inset:0; width:100%; height:100vh; height:100dvh; background:#000; }
-    #video { width:100%; height:100%; object-fit:contain; background:#000; }
-    #tap { display:none; position:absolute; inset:0; z-index:50; background:rgba(0,0,0,.55);
-      cursor:pointer; align-items:center; justify-content:center; }
-    #tap span { width:84px; height:84px; border-radius:50%; background:rgba(255,255,255,.92);
-      display:flex; align-items:center; justify-content:center; }
-    #tap span::after { content:""; margin-left:8px; border-style:solid; border-width:16px 0 16px 28px;
-      border-color:transparent transparent transparent #000; }
-    #err { display:none; position:fixed; left:10px; right:10px;
-      bottom:calc(60px + env(safe-area-inset-bottom,0px)); padding:10px 14px;
-      background:rgba(180,0,0,.9); color:#fff; font:13px/1.4 sans-serif; border-radius:6px;
-      z-index:99999; word-break:break-all; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #jwplayerDiv {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      background: #000 url("https://dassxoxo.xyz/im/old512.png") center / contain no-repeat;
+    }
+
+    /* Show the logo before play and while paused */
+    .jw-state-paused .jw-video,
+    .jw-state-idle .jw-video { opacity: 0 !important; }
+
+    /* Hide controls while playing and inactive */
+    .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-controlbar,
+    .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-display-icon-container {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
+
+    #err {
+      display: none;
+      position: fixed;
+      left: 10px; right: 10px;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      padding: 10px 14px;
+      background: rgba(180, 0, 0, .9);
+      color: #fff;
+      font: 14px/1.4 sans-serif;
+      border-radius: 6px;
+      z-index: 99999;
+      word-break: break-word;
+    }
   </style>
+
+  <script src="https://content.jwplatform.com/libraries/SAHhwvZq.js"></script>
 </head>
 <body>
-<div id="container" data-shaka-player-container>
-  <video id="video" autoplay muted playsinline data-shaka-player></video>
-  <div id="tap"><span></span></div>
-</div>
+
+<div id="jwplayerDiv"></div>
 <div id="err"></div>
 
 <script>
   // ===== EDIT THESE =====
-  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // or "/api"
-  const DEFAULT_CH = "008";
+  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
+  const DEFAULT_CH = "008"; // channel used when the address has no ?ch=
   // ======================
 
+  // ?ch=208 -> channel 208. Digits only.
   const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
-  const TYPES = { 0:"MANIFEST", 1:"SEGMENT", 2:"LICENSE", 3:"APP", 4:"TIMING", 5:"SERVER_CERT" };
 
-  function showError(m) {
+  const player = jwplayer("jwplayerDiv");
+
+  function showError(msg) {
     const el = document.getElementById("err");
-    el.textContent = m; el.style.display = "block"; console.error(m);
-  }
-  function describe(err) {
-    if (!err || !err.code) return (err && err.message) || String(err);
-    const d = err.data || [];
-    return "Shaka " + err.code + (err.code === 1001
-      ? " | HTTP " + d[1] + " | " + (TYPES[d[4]] || "request") + " | " + d[0] : "");
+    el.textContent = msg;
+    el.style.display = "block";
+    console.error(msg);
   }
 
-  async function start() {
-    shaka.polyfill.installAll();
-    if (!shaka.Player.isBrowserSupported()) return showError("This browser is not supported");
+  function blockVideoTap() {
+    const box = document.getElementById("jwplayerDiv");
 
-    const video = document.getElementById("video");
-    const container = document.getElementById("container");
-    const tap = document.getElementById("tap");
+    // Parts of the player that should react normally
+    const ALLOW = [
+      ".jw-controlbar",
+      ".jw-display-icon-container",
+      ".jw-settings-menu",
+      ".jw-overlay",
+      ".jw-nextup-container",
+      ".jw-skip",
+      ".jw-error-msg"
+    ].join(",");
 
-    const player = new shaka.Player();
-    await player.attach(video);
+    // Tapping the video area never pauses; it only shows/hides the controls
+    const guard = e => {
+      if (e.target.closest && e.target.closest(ALLOW)) return;
+      e.stopPropagation();
+    };
+    ["click", "dblclick", "mouseup", "pointerup", "touchend"].forEach(type =>
+      box.addEventListener(type, guard, true)
+    );
 
-    let FRESH = "", first = true;
+    // Touch: tap on the video toggles the controls
+    let startX = 0, startY = 0;
+    box.addEventListener("touchstart", e => {
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    }, { passive: true });
 
-    // Every manifest refresh gets a NEW original CDN link
-    player.getNetworkingEngine().registerRequestFilter(async (type, request) => {
-      if (type !== shaka.net.NetworkingEngine.RequestType.MANIFEST) return;
-      if (first) { first = false; return; }          // first load already uses a fresh link
-      const r = await fetch(`${WORKER}/fresh?id=${ID}&f=${encodeURIComponent(FRESH)}`);
-      if (r.ok) request.uris = [(await r.json()).original];
-    });
-
-    const ui = new shaka.ui.Overlay(player, container, video);
-    ui.configure({
-      singleClickForPlayAndPause: false,
-      doubleClickForFullscreen: false,
-      controlPanelElements: ["play_pause","time_and_duration","spacer","mute","volume","quality","overflow_menu","fullscreen"],
-      overflowMenuButtons: ["quality","language","playback_rate","captions"]
-    });
-
-    player.addEventListener("error", e => showError(describe(e.detail)));
-    tap.addEventListener("click", () => { tap.style.display = "none"; video.muted = false; video.play(); });
-    video.addEventListener("playing", () => { tap.style.display = "none"; });
-
-    const r = await fetch(`${WORKER}/init?id=${ID}`);
-    if (!r.ok) throw new Error("Worker " + r.status + ": " + await r.text());
-    const d = await r.json();
-    FRESH = d.fresh;
-
-    player.configure({
-      drm: {
-        servers: { "com.widevine.alpha": d.license },
-        advanced: { "com.widevine.alpha": { videoRobustness: "SW_SECURE_CRYPTO", audioRobustness: "SW_SECURE_CRYPTO" } }
-      },
-      streaming: { bufferingGoal: 20, rebufferingGoal: 2 }
-    });
-
-    await player.load(d.original);          // the original CDN .mpd
-
-    try { await video.play(); } catch (e) { tap.style.display = "flex"; }
+    box.addEventListener("touchend", e => {
+      if (e.target.closest && e.target.closest(ALLOW)) return;
+      const t = e.changedTouches[0];
+      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return;
+      const p = box.querySelector(".jwplayer");
+      if (p) p.classList.toggle("jw-flag-user-inactive");
+    }, { passive: true });
   }
 
-  start().catch(e => showError(describe(e)));
+  fetch(`${WORKER}/init?id=${ID}`)
+    .then(async r => {
+      if (!r.ok) throw new Error(r.status + ": " + await r.text());
+      return r.json();
+    })
+    .then(d => {
+      console.log("Manifest link:", d.mpd);
+
+      player.setup({
+        file: d.mpd,               // redirects to a fresh original .mpd on every refresh
+        type: "dash",
+        autostart: true,
+        mute: true,
+        playsinline: true,
+        stretching: "uniform",
+        image: "https://dassxoxo.xyz/im/old512.png",
+        width: "100%",
+        height: "100%",
+        drm: { widevine: { url: d.license } }
+      });
+
+      blockVideoTap();
+
+      player.on("setupError", e => showError("Setup error: " + e.message));
+      player.on("error", e => showError("Error " + e.code + ": " + e.message));
+    })
+    .catch(e => showError(e.message));
 </script>
+
 </body>
 </html>
