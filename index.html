@@ -132,7 +132,8 @@
         file: d.mpd,               // redirects to a fresh original .mpd on every refresh
         type: "dash",
         autostart: true,
-        mute: true,
+        mute: true,                // muted autoplay is allowed by browsers
+        preload: "auto",           // load the stream right away
         playsinline: true,
         stretching: "uniform",
         image: "https://dassxoxo.xyz/im/old512.png",
@@ -145,6 +146,25 @@
 
       player.on("setupError", e => showError("Setup error: " + e.message));
       player.on("error", e => showError("Error " + e.code + ": " + e.message));
+
+      // Start as soon as the player is ready, muted
+      player.on("ready", () => { player.setMute(true); player.play(true); });
+
+      // If the browser still blocks it, retry muted once
+      let retried = false;
+      player.on("playAttemptFailed", () => {
+        if (retried) return;
+        retried = true;
+        player.setMute(true);
+        setTimeout(() => player.play(true), 300);
+      });
+
+      // Last resort: the first touch or click anywhere starts playback
+      const kick = () => {
+        if (player.getState() !== "playing") player.play(true);
+        document.removeEventListener("pointerdown", kick, true);
+      };
+      document.addEventListener("pointerdown", kick, true);
     })
     .catch(e => showError(e.message));
 </script>
