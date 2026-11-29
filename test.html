@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><body style="background:#111;color:#9f9;font:13px/1.6 monospace;padding:12px;white-space:pre-wrap;word-break:break-all">
+<script>
+  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev";
+  const ch = (new URLSearchParams(location.search).get("ch") || "8").replace(/\D/g, "");
+  const out = t => document.body.append(t + "\n");
+
+  (async () => {
+    const d = await (await fetch(`${WORKER}/init?id=${ch}`)).json();
+    out("init OK: " + JSON.stringify(Object.keys(d)));
+
+    for (const name of ["mpd", "proxy"]) {
+      if (!d[name]) { out(name + ": (not in /init)"); continue; }
+      try {
+        const r = await fetch(d[name]);
+        const t = await r.text();
+        out(`${name}: HTTP ${r.status} | final: ${r.url.slice(0, 90)}`);
+        out(`${name}: is manifest = ${t.includes("<MPD")} | size ${t.length}`);
+      } catch (e) {
+        out(`${name}: FAILED (${e.message}) -> blocked by CORS or refused by the CDN`);
+      }
+    }
+  })().catch(e => out("ERROR " + e.message));
+</script></body></html>
