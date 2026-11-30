@@ -1,13 +1,23 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <title>alwaystesting</title>
+
   <link rel="icon" href="https://dassxoxo.xyz/im/192.png">
+
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
 
+  <!-- JW Player -->
+  <script src="https://content.jwplatform.com/libraries/SAHhwvZq.js"></script>
+
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -27,12 +37,15 @@
       width: 100%;
       height: 100vh;
       height: 100dvh;
-      background: #000 url("https://dassxoxo.xyz/im/old512.png") center / contain no-repeat;
+      background: #000 url("https://dassxoxo.xyz/im/old512.png")
+                  center / contain no-repeat;
     }
 
-    /* Show the logo before play and while paused */
+    /* Show logo before playback and while paused */
     .jw-state-paused .jw-video,
-    .jw-state-idle .jw-video { opacity: 0 !important; }
+    .jw-state-idle .jw-video {
+      opacity: 0 !important;
+    }
 
     /* Hide controls while playing and inactive */
     .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-controlbar,
@@ -44,7 +57,8 @@
     #err {
       display: none;
       position: fixed;
-      left: 10px; right: 10px;
+      left: 10px;
+      right: 10px;
       bottom: calc(10px + env(safe-area-inset-bottom, 0px));
       padding: 10px 14px;
       background: rgba(180, 0, 0, .9);
@@ -55,98 +69,341 @@
       word-break: break-word;
     }
   </style>
-
-  <script src="https://content.jwplatform.com/libraries/SAHhwvZq.js"></script>
 </head>
+
 <body>
 
 <div id="jwplayerDiv"></div>
 <div id="err"></div>
 
 <script>
-  // ===== EDIT THESE =====
-  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const DEFAULT_CH = "008"; // channel used when the address has no ?ch=
-  // ======================
 
-  // ?ch=208 -> channel 208. Digits only.
-  const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
+// ==========================================
+// SETTINGS
+// ==========================================
 
-  const player = jwplayer("jwplayerDiv");
+const WORKER =
+  "https://drmmtestttwhithgithub.exp12mt.workers.dev";
 
-  function showError(msg) {
-    const el = document.getElementById("err");
-    el.textContent = msg;
-    el.style.display = "block";
-    console.error(msg);
+const DEFAULT_CH = "008";
+
+const LOGO =
+  "https://dassxoxo.xyz/im/old512.png";
+
+
+// ==========================================
+// CHANNEL SELECTION
+// ==========================================
+
+// Example:
+// website.com/player.html       -> channel 008
+// website.com/player.html?ch=120 -> channel 120
+
+const params = new URLSearchParams(location.search);
+
+const ID = params.has("ch")
+  ? params.get("ch")
+  : DEFAULT_CH;
+
+
+// ==========================================
+// STATUS HANDLING
+// ==========================================
+
+const errorBox = document.getElementById("err");
+
+function showStatus(message) {
+  errorBox.style.display = "block";
+  errorBox.style.background = "rgba(0,0,0,.75)";
+  errorBox.textContent = message;
+}
+
+function showError(message) {
+  errorBox.style.display = "block";
+  errorBox.style.background = "rgba(180,0,0,.9)";
+  errorBox.textContent = message;
+
+  console.error("[JW PLAYER]", message);
+}
+
+function hideStatus() {
+  errorBox.style.display = "none";
+}
+
+
+// ==========================================
+// WAIT FOR JW PLAYER LIBRARY
+// ==========================================
+
+function waitForJWPlayer() {
+
+  return new Promise((resolve, reject) => {
+
+    let attempts = 0;
+
+    const timer = setInterval(() => {
+
+      if (typeof window.jwplayer === "function") {
+        clearInterval(timer);
+        resolve();
+        return;
+      }
+
+      attempts++;
+
+      if (attempts >= 100) {
+        clearInterval(timer);
+        reject(
+          new Error("JW Player library could not load.")
+        );
+      }
+
+    }, 100);
+
+  });
+
+}
+
+
+// ==========================================
+// VALIDATE GENERATED URL
+// ==========================================
+
+function validateURL(value, name) {
+
+  if (typeof value !== "string" || !value) {
+    throw new Error("Missing " + name);
   }
 
-  function blockVideoTap() {
-    const box = document.getElementById("jwplayerDiv");
+  const url = new URL(value);
 
-    // Parts of the player that should react normally
-    const ALLOW = [
-      ".jw-controlbar",
-      ".jw-display-icon-container",
-      ".jw-settings-menu",
-      ".jw-overlay",
-      ".jw-nextup-container",
-      ".jw-skip",
-      ".jw-error-msg"
-    ].join(",");
+  if (url.protocol !== "https:") {
+    throw new Error(name + " must use HTTPS");
+  }
 
-    // Tapping the video area never pauses; it only shows/hides the controls
-    const guard = e => {
-      if (e.target.closest && e.target.closest(ALLOW)) return;
-      e.stopPropagation();
-    };
-    ["click", "dblclick", "mouseup", "pointerup", "touchend"].forEach(type =>
-      box.addEventListener(type, guard, true)
+  return url.href;
+
+}
+
+
+// ==========================================
+// GET GENERATED MPD + LICENSE URL
+// ==========================================
+
+async function getStreamConfig() {
+
+  showStatus("Requesting stream configuration...");
+
+  const response = await fetch(
+    `${WORKER}/init?id=${encodeURIComponent(ID)}`,
+    {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        "Accept": "application/json"
+      }
+    }
+  );
+
+  if (!response.ok) {
+
+    const message = await response.text();
+
+    throw new Error(
+      "Worker error " +
+      response.status +
+      ": " +
+      message
     );
 
-    // Touch: tap on the video toggles the controls
-    let startX = 0, startY = 0;
-    box.addEventListener("touchstart", e => {
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-    }, { passive: true });
-
-    box.addEventListener("touchend", e => {
-      if (e.target.closest && e.target.closest(ALLOW)) return;
-      const t = e.changedTouches[0];
-      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) return;
-      const p = box.querySelector(".jwplayer");
-      if (p) p.classList.toggle("jw-flag-user-inactive");
-    }, { passive: true });
   }
 
-  fetch(`${WORKER}/init?id=${ID}`)
-    .then(async r => {
-      if (!r.ok) throw new Error(r.status + ": " + await r.text());
-      return r.json();
-    })
-    .then(d => {
-      console.log("Manifest link:", d.mpd);
+  const data = await response.json();
 
-      player.setup({
-        file: d.mpd,               // redirects to a fresh original .mpd on every refresh
-        type: "dash",
-        autostart: true,
-        mute: true,
-        playsinline: true,
-        stretching: "uniform",
-        image: "https://dassxoxo.xyz/im/old512.png",
-        width: "100%",
-        height: "100%",
-        drm: { widevine: { url: d.license } }
-      });
+  const mpd = validateURL(data.mpd, "MPD URL");
 
-      blockVideoTap();
+  const license = validateURL(
+    data.license,
+    "Widevine license URL"
+  );
 
-      player.on("setupError", e => showError("Setup error: " + e.message));
-      player.on("error", e => showError("Error " + e.code + ": " + e.message));
-    })
-    .catch(e => showError(e.message));
+  console.log("[DRM] Configuration received.");
+
+  return {
+    mpd,
+    license
+  };
+
+}
+
+
+// ==========================================
+// START JW PLAYER
+// ==========================================
+
+async function initializePlayer() {
+
+  try {
+
+    // Validate channel ID
+
+    if (!/^\d{1,6}$/.test(ID)) {
+      throw new Error("Invalid channel ID: " + ID);
+    }
+
+
+    // Wait until JW Player is available
+
+    showStatus("Initializing JW Player...");
+
+    await waitForJWPlayer();
+
+
+    // Get generated URLs
+
+    const stream = await getStreamConfig();
+
+
+    // Create player instance
+
+    const player = jwplayer("jwplayerDiv");
+
+
+    // ======================================
+    // PLAYER EVENT HANDLERS
+    // Register before setup
+    // ======================================
+
+    player.on("ready", function() {
+
+      showStatus(
+        "Channel " + ID + " ready. Starting playback..."
+      );
+
+    });
+
+
+    player.on("firstFrame", function() {
+
+      hideStatus();
+
+      console.log("[DRM] First video frame displayed.");
+
+    });
+
+
+    player.on("play", function() {
+
+      hideStatus();
+
+    });
+
+
+    player.on("pause", function() {
+
+      showStatus("Paused");
+
+    });
+
+
+    player.on("buffer", function() {
+
+      showStatus("Buffering...");
+
+    });
+
+
+    player.on("setupError", function(event) {
+
+      showError(
+        "Setup error: " +
+        (event.message || "Unknown setup error")
+      );
+
+    });
+
+
+    player.on("error", function(event) {
+
+      showError(
+        "Playback error " +
+        (event.code || "") +
+        ": " +
+        (event.message || "Unknown playback error")
+      );
+
+      console.error("[JW ERROR]", event);
+
+    });
+
+
+    // ======================================
+    // JW PLAYER CONFIGURATION
+    // ======================================
+
+    player.setup({
+
+      // Configure DRM on the individual source.
+      // This is the recommended JW Player format.
+
+      playlist: [
+        {
+          title: "Channel " + ID,
+
+          image: LOGO,
+
+          sources: [
+            {
+              file: stream.mpd,
+
+              type: "application/dash+xml",
+
+              drm: {
+                widevine: {
+                  url: stream.license
+                }
+              }
+            }
+          ]
+        }
+      ],
+
+      width: "100%",
+      height: "100%",
+
+      autostart: true,
+      mute: true,
+
+      controls: true,
+      playsinline: true,
+
+      stretching: "uniform",
+
+      preload: "auto",
+
+      displaytitle: false
+
+    });
+
+  }
+
+  catch (error) {
+
+    showError(error.message);
+
+    console.error("[PLAYER INITIALIZATION]", error);
+
+  }
+
+}
+
+
+// ==========================================
+// START
+// ==========================================
+
+initializePlayer();
+
 </script>
 
 </body>
