@@ -2,124 +2,218 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Live Cricket - Shaka Player</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Cricket - Shaka Player</title>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.16.12/shaka-player.compiled.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/shaka-player/4.16.12/shaka-player.compiled.debug.js"></script>
 
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: #000;
-      color: white;
-      font-family: Arial, sans-serif;
-    }
-    .player-container {
-      width: 100%;
-      max-width: 1100px;
-      margin: 30px auto;
-      padding: 10px;
-    }
-    video {
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #000;
-      display: block;
-    }
-    #status {
-      padding: 12px;
-      color: #ccc;
-      font-size: 14px;
-    }
-    .controls {
-      display: flex;
-      gap: 8px;
-      padding: 10px 0;
-    }
-    input, button {
-      padding: 12px;
-      border: 1px solid #444;
-      border-radius: 6px;
-      background: #171717;
-      color: white;
-    }
-    input { width: 100%; }
-    button { cursor: pointer; }
-  </style>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #000;
+  color: #fff;
+  font-family: Arial, sans-serif;
+}
+
+.player-container {
+  width: 100%;
+  max-width: 1100px;
+  margin: 30px auto;
+  padding: 10px;
+}
+
+video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  display: block;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+input, button {
+  padding: 12px;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #171717;
+  color: white;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+#status {
+  padding: 12px 0;
+  color: #ccc;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+#errorDetails {
+  color: #ff8585;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+</style>
 </head>
 
 <body>
-  <div class="player-container">
 
-    <video id="video" controls autoplay playsinline></video>
+<div class="player-container">
 
-    <div class="controls">
-      <input id="channel" value="120" placeholder="Channel ID">
-      <button id="playBtn">PLAY</button>
-    </div>
+  <video id="video" controls playsinline autoplay></video>
 
-    <div id="status">Ready</div>
+  <div class="controls">
+    <input id="channel" value="120" placeholder="Channel ID">
+    <button id="playBtn">PLAY</button>
   </div>
 
+  <div id="status">Initializing player...</div>
+  <pre id="errorDetails"></pre>
+
+</div>
+
 <script>
+"use strict";
+
 const WORKER =
   "https://drmmtestttwhithgithub.exp12mt.workers.dev";
 
 const video = document.getElementById("video");
 const statusBox = document.getElementById("status");
+const errorDetails = document.getElementById("errorDetails");
 const playBtn = document.getElementById("playBtn");
 
-let player;
+let player = null;
 
-function status(message) {
+function setStatus(message) {
   statusBox.textContent = message;
 }
 
-async function initialize() {
+function showErrorDetails(error) {
+  console.error("FULL SHAKA ERROR:", error);
+
+  const data = error.data || [];
+
+  const details = [
+    "Error code: " + error.code,
+    "Category: " + error.category,
+    "Severity: " + error.severity,
+    "Failed URL: " + (data[0] || "Not provided"),
+    "HTTP status: " + (data[1] || "Not provided"),
+    "Response: " + (data[2] || "Not provided"),
+    "Additional data: " + JSON.stringify(data)
+  ];
+
+  errorDetails.textContent = details.join("\n");
+  setStatus("Playback failed: Shaka error " + error.code);
+}
+
+async function initializePlayer() {
+
   shaka.polyfill.installAll();
 
   if (!shaka.Player.isBrowserSupported()) {
-    throw new Error("Browser does not support Shaka Player");
+    throw new Error("This browser does not support Shaka Player.");
   }
 
   player = new shaka.Player();
+
   await player.attach(video);
 
   player.addEventListener("error", event => {
-    console.error("Shaka error:", event.detail);
-    status("Playback error: " + event.detail.code);
+    showErrorDetails(event.detail);
   });
+
+  player.addEventListener("loading", () => {
+    setStatus("Loading stream...");
+  });
+
+  player.addEventListener("buffering", event => {
+    setStatus(event.buffering ? "Buffering..." : "Playing...");
+  });
+
+  player.addEventListener("playing", () => {
+    setStatus("Playing successfully");
+  });
+
+  player.addEventListener("error", event => {
+    console.error("Shaka playback event:", event.detail);
+  });
+
+  setStatus("Player ready");
 }
 
 async function playChannel() {
+
+  playBtn.disabled = true;
+  errorDetails.textContent = "";
+
   try {
-    playBtn.disabled = true;
-    status("Getting stream information...");
 
-    if (!player) await initialize();
+    if (!player) {
+      await initializePlayer();
+    }
 
-    const id = document.getElementById("channel").value.trim();
+    const channelID =
+      document.getElementById("channel").value.trim();
 
-    if (!id) throw new Error("Enter a channel ID");
+    if (!channelID) {
+      throw new Error("Please enter a channel ID.");
+    }
 
-    const response = await fetch(
-      `${WORKER}/init?id=${encodeURIComponent(id)}`,
-      { cache: "no-store" }
-    );
+    setStatus("Connecting to Cloudflare Worker...");
+
+    const initURL =
+      `${WORKER}/init?id=${encodeURIComponent(channelID)}`;
+
+    const response = await fetch(initURL, {
+      method: "GET",
+      cache: "no-store"
+    });
 
     if (!response.ok) {
-      throw new Error("Worker returned HTTP " + response.status);
+      throw new Error(
+        "Worker HTTP error: " + response.status
+      );
     }
 
     const data = await response.json();
 
     if (!data.mpd || !data.license) {
-      throw new Error("Worker did not return MPD and license URLs");
+      throw new Error(
+        "Worker response is missing MPD or license URL."
+      );
     }
 
-    status("Configuring Widevine DRM...");
+    console.log("Worker response:", {
+      mpd: data.mpd,
+      license: data.license
+    });
+
+    setStatus("Configuring Widevine DRM...");
 
     await player.unload();
 
@@ -131,19 +225,30 @@ async function playChannel() {
       }
     });
 
-    status("Loading DASH stream...");
+    setStatus("Loading DASH manifest...");
 
     await player.load(data.mpd);
 
-    status("Stream loaded. Press play if necessary.");
+    setStatus("Stream loaded. Starting playback...");
 
-    await video.play().catch(() => {
-      status("Stream loaded. Tap PLAY on the video.");
-    });
+    try {
+      await video.play();
+    } catch (playError) {
+      console.warn("Autoplay prevented:", playError);
+      setStatus("Stream loaded. Press the video play button.");
+    }
 
   } catch (error) {
-    console.error(error);
-    status("Error: " + error.message);
+
+    console.error("PLAYER SETUP ERROR:", error);
+
+    if (error.code) {
+      showErrorDetails(error);
+    } else {
+      setStatus("Error: " + error.message);
+      errorDetails.textContent = error.stack || "";
+    }
+
   } finally {
     playBtn.disabled = false;
   }
@@ -151,7 +256,10 @@ async function playChannel() {
 
 playBtn.addEventListener("click", playChannel);
 
+// Automatically test channel 120
 playChannel();
+
 </script>
+
 </body>
 </html>
