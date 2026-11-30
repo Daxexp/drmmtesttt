@@ -65,13 +65,10 @@
 <div id="err"></div>
 
 <script>
-  // ===== EDIT THESE =====
-  const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev"; // no trailing slash
-  const DEFAULT_CH = "008"; // channel used when the address has no ?ch=
+// ===== EDIT THESE =====
+  const WORKER = "https://partt2drrmmtteesstt.exp12mt.workers.dev"; // no trailing slash
+  const ID = "1";
   // ======================
-
-  // ?ch=208 -> channel 208. Digits only.
-  const ID = (new URLSearchParams(location.search).get("ch") || DEFAULT_CH).replace(/\D/g, "");
 
   const player = jwplayer("jwplayerDiv");
 
@@ -135,7 +132,7 @@
         mute: true,
         playsinline: true,          // no forced fullscreen on iPhone
         stretching: "uniform",      // fits any screen without cropping
-        image: "https://dassxoxo.xyz/im/old512.png",
+        image: "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
         width: "100%",
         height: "100%",
         drm: { widevine: { url: d.license } }
