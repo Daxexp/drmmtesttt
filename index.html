@@ -67,7 +67,7 @@
 <script>
 // ===== EDIT THESE =====
   const WORKER = "https://partt2drrmmtteesstt.exp12mt.workers.dev"; // no trailing slash
-  const ID = "1";
+  const ID = new URLSearchParams(location.search).get("ch") || "ch1";
   // ======================
 
   const player = jwplayer("jwplayerDiv");
