@@ -2,94 +2,108 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>alwaystesting</title>
+  <title>Player</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
   <link rel="icon" href="https://dassxoxo.xyz/im/192.png">
 
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
-
   <style>
-    html,
-    body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: #000;
-      overflow: hidden;
-      overscroll-behavior: none;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-user-select: none;
-      user-select: none;
+    :root {
+      color-scheme: dark;
     }
 
-    #jwplayerDiv {
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #player {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100vh;
       height: 100dvh;
-      background: #000
+      background:
+        #000
         url("https://dassxoxo.xyz/im/old512.png")
         center / contain
         no-repeat;
+    }
+
+    #error {
+      display: none;
+      position: fixed;
+      z-index: 99999;
+      left: 10px;
+      right: 10px;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      box-sizing: border-box;
+      max-height: 35vh;
+      overflow: auto;
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: rgba(180, 0, 0, 0.92);
+      color: #fff;
+      font: 14px/1.4 system-ui, sans-serif;
+      word-break: break-word;
     }
 
     .jw-state-paused .jw-video,
     .jw-state-idle .jw-video {
       opacity: 0 !important;
     }
-
-    .jwplayer.jw-state-playing.jw-flag-user-inactive .jw-controlbar,
-    .jwplayer.jw-state-playing.jw-flag-user-inactive
-      .jw-display-icon-container {
-      opacity: 0 !important;
-      visibility: hidden !important;
-    }
-
-    #err {
-      display: none;
-      position: fixed;
-      left: 10px;
-      right: 10px;
-      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-      padding: 10px 14px;
-      background: rgba(180, 0, 0, .9);
-      color: #fff;
-      font: 14px/1.4 sans-serif;
-      border-radius: 6px;
-      z-index: 99999;
-      word-break: break-word;
-    }
   </style>
 
   <script src="https://content.jwplatform.com/libraries/SAHhwvZq.js"></script>
 </head>
-
 <body>
-  <div id="jwplayerDiv"></div>
-  <div id="err"></div>
+  <div id="player"></div>
+  <div id="error" role="alert"></div>
 
   <script>
-    // ===== EDIT THESE =====
-    const WORKER =
-      "https://drmmtestttwhithgithub.exp12mt.workers.dev";
-    // ======================
+    "use strict";
 
-    const player = jwplayer("jwplayerDiv");
+    // No trailing slash.
+    const WORKER = "https://drmmtestttwhithgithub.exp12mt.workers.dev";
+
+    const player = jwplayer("player");
 
     function showError(message) {
-      const element = document.getElementById("err");
-      element.textContent = message;
+      const element = document.getElementById("error");
+
+      element.textContent =
+        typeof message === "string"
+          ? message
+          : JSON.stringify(message);
+
       element.style.display = "block";
       console.error(message);
     }
 
-    function blockVideoTap() {
-      const box = document.getElementById("jwplayerDiv");
+    function hideError() {
+      document.getElementById("error").style.display = "none";
+    }
 
-      const ALLOW = [
+    function getChannel() {
+      const raw = new URLSearchParams(location.search).get("ch");
+
+      if (!raw || !/^\d{1,6}$/.test(raw)) {
+        return null;
+      }
+
+      return raw;
+    }
+
+    function guardVideo() {
+      const playerElement = document.getElementById("player");
+
+      const allowed = [
         ".jw-controlbar",
         ".jw-display-icon-container",
         ".jw-settings-menu",
@@ -99,12 +113,8 @@
         ".jw-error-msg"
       ].join(",");
 
-      const guard = event => {
-        if (event.target.closest &&
-            event.target.closest(ALLOW)) {
-          return;
-        }
-
+      const guardCapture = event => {
+        if (event.target.closest?.(allowed)) return;
         event.stopPropagation();
       };
 
@@ -115,102 +125,99 @@
         "pointerup",
         "touchend"
       ].forEach(type => {
-        box.addEventListener(type, guard, true);
-      });
-
-      let startX = 0;
-      let startY = 0;
-
-      box.addEventListener("touchstart", event => {
-        startX = event.touches[0].clientX;
-        startY = event.touches[0].clientY;
-      }, {
-        passive: true
-      });
-
-      box.addEventListener("touchend", event => {
-        if (event.target.closest &&
-            event.target.closest(ALLOW)) {
-          return;
-        }
-
-        const touch = event.changedTouches[0];
-
-        if (Math.abs(touch.clientX - startX) > 10 ||
-            Math.abs(touch.clientY - startY) > 10) {
-          return;
-        }
-
-        const innerPlayer = box.querySelector(".jwplayer");
-
-        if (innerPlayer) {
-          innerPlayer.classList.toggle("jw-flag-user-inactive");
-        }
-      }, {
-        passive: true
+        playerElement.addEventListener(type, guardCapture, true);
       });
     }
 
-    const rawID =
-      new URLSearchParams(location.search).get("ch") || "1";
+    player.on("setupError", event => {
+      showError(
+        "Setup error: " +
+        (event.message || event.reason || "Unknown setup error")
+      );
+    });
 
-    const ID = String(rawID).trim();
+    player.on("error", event => {
+      showError(
+        `Player error ${event.code ?? ""}: ` +
+        (event.message || "Unknown playback error")
+      );
+    });
 
-    // Channels 1–300 are supported.
-    if (!/^([1-9]|[1-9][0-9]|[12][0-9]{2}|300)$/.test(ID)) {
-      showError("Invalid channel. Choose a channel from 1 to 300.");
-      throw new Error("Invalid channel");
-    }
+    player.on("play", hideError);
+    player.on("ready", guardVideo);
 
-    fetch(`${WORKER}/init?id=${encodeURIComponent(ID)}`)
-      .then(async response => {
+    async function start() {
+      const channel = getChannel();
+
+      if (!channel) {
+        showError("Invalid channel. Open this page with ?ch=207");
+        return;
+      }
+
+      try {
+        const initUrl =
+          `${WORKER}/init?id=${encodeURIComponent(channel)}`;
+
+        const response = await fetch(initUrl, {
+          method: "GET",
+          headers: {
+            "Accept": "application/json"
+          },
+          cache: "no-store",
+          credentials: "omit"
+        });
+
         if (!response.ok) {
+          let details = "";
+
+          try {
+            details = await response.text();
+          } catch {}
+
           throw new Error(
-            response.status + ": " + await response.text()
+            `Init failed (${response.status})${details ? ": " + details : ""}`
           );
         }
 
-        return response.json();
-      })
-      .then(data => {
-        player.setup({
-          file: data.mpd,
-          type: "dash",
+        const configuration = await response.json();
 
+        if (
+          !configuration ||
+          typeof configuration.mpd !== "string" ||
+          typeof configuration.license !== "string"
+        ) {
+          throw new Error(
+            "The Worker did not return valid mpd and license URLs"
+          );
+        }
+
+        player.setup({
+          file: configuration.mpd,
+          type: "dash",
           autostart: true,
           mute: true,
           playsinline: true,
-
+          preload: "metadata",
           stretching: "uniform",
 
           image:
-            "https://download.logo.wine/logo/Amazon_Prime/Amazon_Prime-Logo.wine.png",
+            "https://dassxoxo.xyz/im/old512.png",
 
           width: "100%",
           height: "100%",
 
           drm: {
             widevine: {
-              url: data.license
+              url: configuration.license
             }
           }
         });
+      } catch (error) {
+        showError(error.message || "Unable to initialize player");
+      }
+    }
 
-        blockVideoTap();
-
-        player.on("setupError", event => {
-          showError("Setup error: " + event.message);
-        });
-
-        player.on("error", event => {
-          showError(
-            "Error " + event.code + ": " + event.message
-          );
-        });
-      })
-      .catch(error => {
-        showError(error.message);
-      });
+    start();
   </script>
 </body>
 </html>
